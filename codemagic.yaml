@@ -9,23 +9,54 @@ workflows:
       - name: Initialize submodules
         script: |
           git submodule update --init --recursive
-      - name: Build unsigned archive
+
+      - name: Install build dependencies
         script: |
-          # Replace scheme/project names if your fork uses a different target
-          xcodebuild archive \
-            -project LinPad.xcodeproj \
-            -scheme LinPad \
+          brew install llvm lld meson ninja libarchive
+
+      - name: Build GPU third-party dependencies (virglrenderer & MoltenVK)
+        script: |
+          export PATH="/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+          chmod +x gpu/build-third-party.sh
+          gpu/build-third-party.sh
+
+      - name: Download prebuilt rootfs from latest release
+        script: |
+          # Reuses the official v1.5.0 rootfs to avoid a ~50-minute Alpine build timeout
+          mkdir -p release/out
+          curl -L -o release/out/ish-linux-rootfs-arm64.tar.gz \
+            https://github.com
+
+      - name: Build unsigned app
+        script: |
+          export PATH="/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+          xcodebuild \
+            -skipMacroValidation \
+            -project iSH.xcodeproj \
+            -scheme iSH-ARM64 \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath $CM_BUILD_DIR/LinPad.xcarchive \
+            SYMROOT=$PWD/build-ios-release \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            ISH_JIT_BUILD=enabled \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
-      - name: Package .ipa
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Embed rootfs and package .ipa
         script: |
-          mkdir -p $CM_BUILD_DIR/Payload
-          cp -r $CM_BUILD_DIR/LinPad.xcarchive/Products/Applications/*.app $CM_BUILD_DIR/Payload/
-          cd $CM_BUILD_DIR
+          APP_PATH="build-ios-release/Release-iphoneos/iSH ARM64.app"
+          ROOTFS_PATH="release/out/ish-linux-rootfs-arm64.tar.gz"
+          
+          # Embed the rootfs payload directly into the .app bundle
+          cp "$ROOTFS_PATH" "$APP_PATH/root.tar.gz"
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > "$APP_PATH/root.version"
+          
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          cp -r "$APP_PATH" "$CM_BUILD_DIR/Payload/"
+          cd "$CM_BUILD_DIR"
           zip -r LinPad.ipa Payload
+
     artifacts:
       - $CM_BUILD_DIR/LinPad.ipa
