@@ -1,0 +1,31 @@
+workflows:
+  linpad-ios-unsigned:
+    name: Build LinPad iOS (Unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Initialize submodules
+        script: |
+          git submodule update --init --recursive
+      - name: Build unsigned archive
+        script: |
+          # Replace scheme/project names if your fork uses a different target
+          xcodebuild archive \
+            -project LinPad.xcodeproj \
+            -scheme LinPad \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath $CM_BUILD_DIR/LinPad.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package .ipa
+        script: |
+          mkdir -p $CM_BUILD_DIR/Payload
+          cp -r $CM_BUILD_DIR/LinPad.xcarchive/Products/Applications/*.app $CM_BUILD_DIR/Payload/
+          cd $CM_BUILD_DIR
+          zip -r LinPad.ipa Payload
+    artifacts:
+      - $CM_BUILD_DIR/LinPad.ipa
