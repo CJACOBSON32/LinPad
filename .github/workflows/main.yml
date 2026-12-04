@@ -1,0 +1,34 @@
+name: Build LinPad IPA
+on: [workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: brew install llvm lld meson ninja libarchive
+
+      - name: Compile app
+        run: |
+          export PATH="/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+          xcodebuild -project iSH.xcodeproj -scheme iSH-ARM64 -configuration Release \
+            -destination 'generic/platform=iOS' SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO ISH_JIT_BUILD=enabled build
+
+      - name: Embed rootfs and package IPA
+        run: |
+          curl -L -o prev.ipa https://github.com
+          unzip -q prev.ipa -d prev
+          chmod +x release/embed-rootfs.sh
+          release/embed-rootfs.sh --rootfs "prev/Payload/iSH ARM64.app/ish-linux-rootfs-arm64.tar.gz" "build/Release-iphoneos/iSH ARM64.app"
+          mkdir -p Payload && cp -R "build/Release-iphoneos/iSH ARM64.app" Payload/
+          zip -qr LinPad-main.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinPad-main-unsigned
+          path: LinPad-main.ipa
