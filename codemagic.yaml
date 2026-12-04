@@ -13,18 +13,18 @@ workflows:
       - name: Install build dependencies
         script: |
           brew install llvm lld meson ninja libarchive
+          pip3 install --user mako pyyaml
 
       - name: Build GPU third-party dependencies (virglrenderer & MoltenVK)
         script: |
-          export PATH="/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+          export PATH="$HOME/Library/Python/3.11/bin:$HOME/.local/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
           chmod +x gpu/build-third-party.sh
           gpu/build-third-party.sh
 
       - name: Download prebuilt rootfs from latest release
         script: |
-          # Reuses the official v1.5.0 rootfs to avoid a ~50-minute Alpine build timeout
           mkdir -p release/out
-          curl -L -o release/out/ish-linux-rootfs-arm64.tar.gz \
+          curl -fL -o release/out/ish-linux-rootfs-arm64.tar.gz \
             https://github.com
 
       - name: Build unsigned app
@@ -49,7 +49,6 @@ workflows:
           APP_PATH="build-ios-release/Release-iphoneos/iSH ARM64.app"
           ROOTFS_PATH="release/out/ish-linux-rootfs-arm64.tar.gz"
           
-          # Embed the rootfs payload directly into the .app bundle
           cp "$ROOTFS_PATH" "$APP_PATH/root.tar.gz"
           date -u +"%Y-%m-%dT%H:%M:%SZ" > "$APP_PATH/root.version"
           
